@@ -1,0 +1,22 @@
+{
+  "desktop": {
+    "repo": "https://github.com/clash-verge-rev/clash-verge-rev.git",
+    "ref": "main",
+    "commit": "fc6503c88db449bf0e39338642310910bc95bc09",
+    "manager": "pnpm",
+    "typecheck": "pnpm typecheck",
+    "build": "pnpm build",
+    "artifacts": [
+      "desktop/src-tauri/target/release/bundle/nsis/*.exe",
+      "desktop/src-tauri/target/release/bundle/msi/*.msi"
+    ]
+  },
+  "android": {
+    "repo": "https://github.com/chen08209/FlClash.git",
+    "ref": "main",
+    "commit": "deba70d80d2af509171f9c6465de9d14719f0399",
+    "manager": "flutter",
+    "build": "dart tool/package.dart android --env stable -v",
+    "artifacts": ["android/dist/*.apk"]
+  }
+}

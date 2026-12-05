@@ -1,0 +1,111 @@
+name: Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "all / desktop / android"
+        type: choice
+        options: [all, desktop, android]
+        default: all
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: Desktop (Clash Verge Rev base)
+    if: inputs.target == '' || inputs.target == 'all' || inputs.target == 'desktop'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Apply upstream + patches + overlay
+        shell: bash
+        run: bash scripts/apply.sh desktop
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: desktop/pnpm-lock.yaml
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - name: Install
+        shell: bash
+        working-directory: desktop
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        shell: bash
+        working-directory: desktop
+        run: pnpm typecheck
+      - name: Rust tests
+        shell: bash
+        working-directory: desktop
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib wsl
+      - name: Build
+        shell: bash
+        working-directory: desktop
+        run: pnpm build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-win-x64
+          path: |
+            desktop/src-tauri/target/release/bundle/nsis/*.exe
+            desktop/src-tauri/target/release/bundle/msi/*.msi
+          if-no-files-found: error
+
+  android:
+    name: Android (FlClash base)
+    if: inputs.target == '' || inputs.target == 'all' || inputs.target == 'android'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Apply upstream + patches + overlay
+        run: bash scripts/apply.sh android
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.1'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.1'
+          cache: true
+      - uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r28c
+          add-to-path: true
+          link-to-sdk: true
+      - name: Analyze
+        working-directory: android
+        run: flutter analyze
+      - name: Build
+        working-directory: android
+        run: dart tool/package.dart android --env stable -v
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-apk
+          path: android/dist/*.apk
+          if-no-files-found: error
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [desktop, android]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+      - name: Gather
+        run: |
+          mkdir dist
+          find artifacts -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.apk' \) -exec cp {} dist/ \;
+          ls -l dist
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes
