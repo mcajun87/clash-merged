@@ -1,0 +1,25 @@
+diff --git a/src-tauri/src/cmd/mod.rs b/src-tauri/src/cmd/mod.rs
+index 940b0c2..a3bcbec 100644
+--- a/src-tauri/src/cmd/mod.rs
++++ b/src-tauri/src/cmd/mod.rs
+@@ -103,6 +103,7 @@ pub mod profile;
+ pub mod proxy;
+ pub mod runtime;
+ pub mod save_profile;
++pub mod subparse;
+ pub mod service;
+ pub mod system;
+ pub mod uwp;
+diff --git a/src-tauri/src/config/prfitem.rs b/src-tauri/src/config/prfitem.rs
+index 2eb1fb6..4a830e9 100644
+--- a/src-tauri/src/config/prfitem.rs
++++ b/src-tauri/src/config/prfitem.rs
+@@ -224,7 +224,7 @@ pub(crate) async fn prepare_remote_refresh(
+         home: downloaded.home,
+         updated: chrono::Local::now().timestamp() as usize,
+         option: options,
+-        body: downloaded.body,
++        body: crate::cmd::subparse::normalize_body(downloaded.body),
+     })
+ }
+ 

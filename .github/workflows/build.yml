@@ -45,7 +45,7 @@ jobs:
       - name: Rust tests
         shell: bash
         working-directory: desktop
-        run: cargo test --manifest-path src-tauri/Cargo.toml --lib wsl
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib
       - name: Build
         shell: bash
         working-directory: desktop
