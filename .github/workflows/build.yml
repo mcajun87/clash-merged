@@ -25,6 +25,9 @@ jobs:
         shell: bash
         run: bash scripts/apply.sh desktop
       - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: desktop/package.json
+          run_install: false
       - uses: actions/setup-node@v6
         with:
           node-version: 22
