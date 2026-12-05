@@ -90,6 +90,9 @@ jobs:
           add-to-path: true
           link-to-sdk: true
 
+      - name: Pub get
+        working-directory: android
+        run: flutter pub get
       - name: Build
         working-directory: android
         run: dart tool/package.dart android --env stable -v
