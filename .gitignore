@@ -1,4 +1,4 @@
-desktop/
-android/
+/desktop/
+/android/
 node_modules/
 *.zip

@@ -1,0 +1,36 @@
+diff --git a/src-tauri/src/cmd/mod.rs b/src-tauri/src/cmd/mod.rs
+index 940b0c2..848c02c 100644
+--- a/src-tauri/src/cmd/mod.rs
++++ b/src-tauri/src/cmd/mod.rs
+@@ -109,6 +109,8 @@ pub mod uwp;
+ pub mod validate;
+ pub mod verge;
+ pub mod webdav;
++pub mod wsl;
++pub mod wsl_logic;
+ 
+ // Re-export all command functions for backwards compatibility
+ pub use app::*;
+@@ -127,6 +129,7 @@ pub use system::*;
+ pub use uwp::*;
+ pub use verge::*;
+ pub use webdav::*;
++pub use wsl::*;
+ 
+ pub trait StringifyErr<T> {
+     fn stringify_err(self) -> CmdResult<T>;
+diff --git a/src-tauri/src/ipc.rs b/src-tauri/src/ipc.rs
+index 17c03a7..aa53740 100644
+--- a/src-tauri/src/ipc.rs
++++ b/src-tauri/src/ipc.rs
+@@ -8,6 +8,10 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
+             tauri_plugin_clash_verge_sysinfo::commands::get_app_uptime,
+             tauri_plugin_clash_verge_sysinfo::commands::export_diagnostic_info::<tauri::Wry>,
+             cmd::probe_listener,
++            cmd::wsl_status,
++            cmd::wsl_enable,
++            cmd::wsl_disable,
++            cmd::wsl_check,
+             cmd::save_proxy_ports,
+             cmd::get_sys_proxy,
+             cmd::get_auto_proxy,
