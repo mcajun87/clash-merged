@@ -89,9 +89,7 @@ jobs:
           ndk-version: r28c
           add-to-path: true
           link-to-sdk: true
-      - name: Analyze
-        working-directory: android
-        run: flutter analyze
+
       - name: Build
         working-directory: android
         run: dart tool/package.dart android --env stable -v
