@@ -39,8 +39,11 @@ prepare() {
     echo "== $name: 拉取 $repo @ $ref ($commit)"
     git clone --filter=blob:none --no-checkout "$repo" "$name"
     git -C "$name" checkout --detach "$commit"
-    git -C "$name" config url."https://github.com/".insteadOf "git@github.com:"
-    git -C "$name" submodule update --init --recursive --depth 1
+    if [ -f "$name/.gitmodules" ]; then
+      sed -i 's#git@github.com:#https://github.com/#g' "$name/.gitmodules"
+      git -C "$name" submodule sync --recursive
+      git -C "$name" submodule update --init --recursive --depth 1
+    fi
   fi
 
   if [ -d "patches/$name" ]; then
