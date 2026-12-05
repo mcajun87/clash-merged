@@ -13,11 +13,6 @@ pub struct ProxyNode {
     pub fields: Map<String, Value>,
 }
 
-impl ProxyNode {
-    pub fn to_json(&self) -> Value {
-        Value::Object(self.fields.clone())
-    }
-}
 
 fn string(value: impl Into<String>) -> Value {
     Value::String(value.into())
@@ -42,7 +37,6 @@ fn decode_component(input: &str) -> String {
 
 /// `scheme://userinfo@host:port?query#name`
 struct ParsedUrl {
-    scheme: String,
     userinfo: String,
     host: String,
     port: u16,
@@ -51,7 +45,7 @@ struct ParsedUrl {
 }
 
 fn parse_url(link: &str) -> Option<ParsedUrl> {
-    let (scheme, rest) = link.split_once("://")?;
+    let (_scheme, rest) = link.split_once("://")?;
     let (rest, name) = match rest.split_once('#') {
         Some((body, fragment)) => (body, decode_component(fragment)),
         None => (rest, String::new()),
@@ -74,7 +68,6 @@ fn parse_url(link: &str) -> Option<ParsedUrl> {
         })
         .collect();
     Some(ParsedUrl {
-        scheme: scheme.to_ascii_lowercase(),
         userinfo,
         host: decode_component(host),
         port: port.parse().ok()?,
