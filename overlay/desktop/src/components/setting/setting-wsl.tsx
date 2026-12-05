@@ -98,7 +98,7 @@ const SettingWsl = ({ onError }: Props) => {
           <Typography variant="body2" sx={{ opacity: 0.7 }}>
             {t('settings.sections.wsl.unsupported')}
           </Typography>
-        )
+        )}
       </SettingItem>
 
       <SettingItem label={t('settings.sections.wsl.enable')}>
