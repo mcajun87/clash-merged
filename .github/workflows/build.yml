@@ -38,6 +38,10 @@ jobs:
         shell: bash
         working-directory: desktop
         run: pnpm install --frozen-lockfile
+      - name: Prepare sidecars
+        shell: bash
+        working-directory: desktop
+        run: pnpm prebuild x86_64-pc-windows-msvc
       - name: Typecheck
         shell: bash
         working-directory: desktop
