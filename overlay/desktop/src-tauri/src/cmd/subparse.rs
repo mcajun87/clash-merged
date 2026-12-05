@@ -519,6 +519,12 @@ pub fn normalize_body(body: String) -> String {
     if outcome.format == SourceFormat::ClashYaml || outcome.nodes.is_empty() {
         return body;
     }
+    if !outcome.skipped.is_empty() {
+        log::warn!(
+            "subscription: {} line(s) skipped while parsing",
+            outcome.skipped.len()
+        );
+    }
     let mut used = Vec::new();
     let mut proxies = Vec::new();
     let mut names = Vec::new();

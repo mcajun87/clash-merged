@@ -12,7 +12,7 @@
     ]
   },
   "android": {
-    "repo": "https://github.com/chen08209/FlClash.git",
+    "repo": "https://github.com/concord-net/FlClash.git",
     "ref": "main",
     "commit": "deba70d80d2af509171f9c6465de9d14719f0399",
     "manager": "flutter",

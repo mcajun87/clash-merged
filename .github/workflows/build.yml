@@ -89,6 +89,7 @@ jobs:
           ndk-version: r28c
           add-to-path: true
           link-to-sdk: true
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
 
       - name: Pub get
         working-directory: android
