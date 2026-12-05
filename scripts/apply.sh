@@ -1,18 +1,26 @@
 #!/usr/bin/env bash
-# 把 upstream.json 里锁定的上游取下来，打上 patches/，再覆盖 overlay/，得到可编译的工作树。
+# 取上游 -> 打补丁 -> 覆盖 overlay，得到可编译的工作树。
 # 用法：./scripts/apply.sh [desktop|android|all]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
 PLAN="${1:-all}"
 
 field() {
-  python3 -c "import json,sys;d=json.load(open('$ROOT/upstream.json'))['$1'];print(d.get('$2',''))"
+  awk -v plan="$1" -v key="$2" '
+    $0 ~ "\"" plan "\": \\{" { inside = 1; next }
+    inside && /^  \}/ { exit }
+    inside && index($0, "\"" key "\": \"") {
+      n = split($0, parts, "\"")
+      print parts[4]
+      exit
+    }
+  ' upstream.json
 }
 
 prepare() {
-  local name="$1" dest="$ROOT/$1" local_dir_var="" local_dir=""
-  local repo ref commit
+  local name="$1" local_dir_var local_dir="" repo ref commit
   repo="$(field "$name" repo)"
   ref="$(field "$name" ref)"
   commit="$(field "$name" commit)"
@@ -22,34 +30,41 @@ prepare() {
   esac
   local_dir="${!local_dir_var:-}"
 
-  rm -rf "$dest"
+  rm -rf "$name"
   if [ -n "$local_dir" ]; then
     echo "== $name: 使用本地工作树 $local_dir"
-    cp -R "$local_dir" "$dest"
+    mkdir -p "$name"
+    cp -R "$local_dir/." "$name/"
   else
     echo "== $name: 拉取 $repo @ $ref ($commit)"
-    git clone --filter=blob:none --no-checkout "$repo" "$dest"
-    git -C "$dest" checkout --detach "$commit"
+    git clone --filter=blob:none --no-checkout "$repo" "$name"
+    git -C "$name" checkout --detach "$commit"
   fi
 
-  if [ -d "$ROOT/patches/$name" ]; then
-    for patch in "$ROOT/patches/$name"/*.patch; do
+  if [ -d "patches/$name" ]; then
+    for patch in "patches/$name"/*.patch; do
       [ -e "$patch" ] || continue
       echo "   应用 $(basename "$patch")"
-      git -C "$dest" apply -p1 --whitespace=nowarn "$patch"
+      git -C "$name" apply -p1 --whitespace=nowarn "$ROOT/$patch"
     done
   fi
 
-  if [ -d "$ROOT/overlay/$name" ] && [ -n "$(ls -A "$ROOT/overlay/$name")" ]; then
+  if [ -d "overlay/$name" ] && [ -n "$(ls -A "overlay/$name")" ]; then
     echo "   覆盖 overlay/$name"
-    cp -R "$ROOT/overlay/$name/." "$dest/"
+    cp -R "overlay/$name/." "$name/"
   fi
 }
 
 case "$PLAN" in
-  desktop|android) prepare "$PLAN" ;;
-  all) prepare desktop; prepare android ;;
-  *) echo "用法：$0 [desktop|android|all]"; exit 2 ;;
+  desktop | android) prepare "$PLAN" ;;
+  all)
+    prepare desktop
+    prepare android
+    ;;
+  *)
+    echo "用法：$0 [desktop|android|all]"
+    exit 2
+    ;;
 esac
 
 echo "== 完成"
