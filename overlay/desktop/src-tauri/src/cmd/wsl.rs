@@ -16,7 +16,8 @@ pub struct WslStatus {
 #[derive(Debug, Clone, Deserialize, specta::Type)]
 pub struct WslProxyRequest {
     pub distro: std::string::String,
-    pub port: u16,
+    #[serde(default)]
+    pub port: Option<u16>,
     #[serde(default)]
     pub socks: bool,
 }
@@ -121,13 +122,20 @@ mod platform {
     }
 }
 
-fn spec_from(request: &WslProxyRequest) -> Result<ProxySpec, CommandFailure> {
+async fn resolve_port(request: &WslProxyRequest) -> u16 {
+    match request.port {
+        Some(port) if port > 0 => port,
+        _ => crate::config::Config::clash().await.latest_arc().get_mixed_port(),
+    }
+}
+
+fn spec_from(request: &WslProxyRequest, port: u16) -> Result<ProxySpec, CommandFailure> {
     let mirrored = platform::mirrored();
     let host = wsl_logic::resolve_host(mirrored, platform::host_ip().as_deref())
         .ok_or_else(|| failure("找不到 WSL 网段的主机地址，请确认 WSL 已启动"))?;
     Ok(ProxySpec {
         host,
-        port: request.port,
+        port,
         scheme: if request.socks { Scheme::Socks5 } else { Scheme::Http },
     })
 }
@@ -156,7 +164,8 @@ pub async fn wsl_status() -> CmdResult<WslStatus> {
 #[tauri::command]
 #[specta::specta]
 pub async fn wsl_enable(request: WslProxyRequest) -> CmdResult<WslEnableResult> {
-    let spec = spec_from(&request)?;
+    let port = resolve_port(&request).await;
+    let spec = spec_from(&request, port)?;
     let others: Vec<std::string::String> = platform::distros()
         .into_iter()
         .filter(|distro| distro != &request.distro)
@@ -188,7 +197,8 @@ pub async fn wsl_disable(distro: Option<std::string::String>) -> CmdResult {
 #[tauri::command]
 #[specta::specta]
 pub async fn wsl_check(request: WslProxyRequest) -> CmdResult<std::string::String> {
-    let spec = spec_from(&request)?;
+    let port = resolve_port(&request).await;
+    let spec = spec_from(&request, port)?;
     platform::run_in_distro(
         &request.distro,
         &wsl_logic::check_command(&spec, "https://www.google.com"),

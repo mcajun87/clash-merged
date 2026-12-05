@@ -19,7 +19,7 @@ index 2eb1fb6..4a830e9 100644
          updated: chrono::Local::now().timestamp() as usize,
          option: options,
 -        body: downloaded.body,
-+        body: crate::cmd::subparse::normalize_body(downloaded.body),
++        body: crate::cmd::subparse::normalize_body(downloaded.body.to_string()).into(),
      })
  }
  

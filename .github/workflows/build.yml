@@ -48,10 +48,10 @@ jobs:
           sed -i -E "s#^clash_verge_service_ipc = \{ workspace = true#clash_verge_service_ipc = { version = \"$version\"#" src-tauri/Cargo.toml
           trap 'git checkout -- src-tauri/Cargo.toml' EXIT
           pnpm prebuild x86_64-pc-windows-msvc
-      - name: Typecheck
+      - name: Web build
         shell: bash
         working-directory: desktop
-        run: pnpm typecheck
+        run: pnpm web:build
       - name: Rust tests
         shell: bash
         working-directory: desktop

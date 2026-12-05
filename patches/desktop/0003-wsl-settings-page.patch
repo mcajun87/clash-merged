@@ -1,0 +1,136 @@
+diff --git a/src/locales/en/settings.json b/src/locales/en/settings.json
+index b369d45..d102e8d 100644
+--- a/src/locales/en/settings.json
++++ b/src/locales/en/settings.json
+@@ -152,6 +152,16 @@
+           }
+         }
+       }
++    },
++    "wsl": {
++      "title": "WSL Proxy",
++      "distro": "Distribution",
++      "hint": "Writes /etc/profile.d/clash-verge-proxy.sh inside the selected distribution",
++      "enable": "Enable proxy inside WSL",
++      "test": "Proxy address",
++      "testAction": "Test",
++      "disabled": "WSL proxy removed",
++      "unsupported": "No WSL distribution detected"
+     }
+   },
+   "components": {
+diff --git a/src/locales/zh/settings.json b/src/locales/zh/settings.json
+index 5aaaa23..eef3876 100644
+--- a/src/locales/zh/settings.json
++++ b/src/locales/zh/settings.json
+@@ -152,6 +152,16 @@
+           }
+         }
+       }
++    },
++    "wsl": {
++      "title": "WSL 代理",
++      "distro": "发行版",
++      "hint": "在所选发行版内写入 /etc/profile.d/clash-verge-proxy.sh",
++      "enable": "启用 WSL 内代理",
++      "test": "代理地址",
++      "testAction": "自检",
++      "disabled": "已移除 WSL 代理",
++      "unsupported": "未检测到 WSL 发行版"
+     }
+   },
+   "components": {
+diff --git a/src/pages/settings.tsx b/src/pages/settings.tsx
+index 9b7101f..4ac5efc 100644
+--- a/src/pages/settings.tsx
++++ b/src/pages/settings.tsx
+@@ -8,6 +8,7 @@ import SettingClash from '@/components/setting/setting-clash'
+ import SettingSystem from '@/components/setting/setting-system'
+ import SettingVergeAdvanced from '@/components/setting/setting-verge-advanced'
+ import SettingVergeBasic from '@/components/setting/setting-verge-basic'
++import SettingWsl from '@/components/setting/setting-wsl'
+ import { SettingsSearch } from '@/components/setting/settings-search'
+ import { showNotice } from '@/services/notice-service'
+ import { useThemeMode } from '@/services/states'
+@@ -132,6 +133,17 @@ const SettingPage = () => {
+                 <SettingVergeAdvanced onError={onError} />
+               </Box>
+             </Grid>
++            <Grid size={12}>
++              <Box
++                sx={{
++                  borderRadius: 2,
++                  marginTop: 1.5,
++                  backgroundColor: isDark ? '#282a36' : '#ffffff',
++                }}
++              >
++                <SettingWsl onError={onError} />
++              </Box>
++            </Grid>
+           </Grid>
+         </BasePage>
+       )}
+diff --git a/src/services/bindings.ts b/src/services/bindings.ts
+index 89c74e2..321ed7c 100644
+--- a/src/services/bindings.ts
++++ b/src/services/bindings.ts
+@@ -10,6 +10,13 @@ export const commands = {
+   exportDiagnosticInfo: () => __TAURI_INVOKE<null>('export_diagnostic_info'),
+   probeListener: (request: ListenerProbe) =>
+     __TAURI_INVOKE<ListenerProbeOutcome>('probe_listener', { request }),
++  wslStatus: () => __TAURI_INVOKE<WslStatus>('wsl_status'),
++  wslEnable: (request: WslProxyRequest) =>
++    __TAURI_INVOKE<WslEnableResult>('wsl_enable', { request }),
++  wslDisable: (distro: string | null) =>
++    __TAURI_INVOKE<null>('wsl_disable', { distro }),
++  wslCheck: (request: WslProxyRequest) =>
++    __TAURI_INVOKE<string>('wsl_check', { request }),
+   saveProxyPorts: (settings: ProxyPortSettings) =>
+     __TAURI_INVOKE<SaveProxyPortsOutcome>('save_proxy_ports', { settings }),
+   getSysProxy: () => __TAURI_INVOKE<SystemProxy>('get_sys_proxy'),
+@@ -595,6 +602,26 @@ export type ListenerProbeOutcome =
+   | { status: 'invalid'; message: string }
+   | { status: 'indeterminate'; message: string }
+ 
++export type WslStatus = {
++  supported: boolean
++  distros: string[]
++  mirrored: boolean
++  host: string | null
++  active_distro: string
++}
++
++export type WslProxyRequest = {
++  distro: string
++  port: number | null
++  socks: boolean
++}
++
++export type WslEnableResult = {
++  host: string
++  script: string
++  check: string
++}
++
+ export type ListenerTransport = 'tcp' | 'udp'
+ 
+ export type LocalBackupFile = {
+diff --git a/src/types/generated/i18n-keys.ts b/src/types/generated/i18n-keys.ts
+index 0cd5eda..0aafb36 100644
+--- a/src/types/generated/i18n-keys.ts
++++ b/src/types/generated/i18n-keys.ts
+@@ -861,6 +861,14 @@ export const translationKeys = [
+   'settings.feedback.notifications.clashService.uninstallSuccess',
+   'settings.feedback.notifications.updater.withClashProxySuccess',
+   'settings.feedback.notifications.updater.withClashProxyFailed',
++  'settings.sections.wsl.title',
++  'settings.sections.wsl.distro',
++  'settings.sections.wsl.hint',
++  'settings.sections.wsl.enable',
++  'settings.sections.wsl.test',
++  'settings.sections.wsl.testAction',
++  'settings.sections.wsl.disabled',
++  'settings.sections.wsl.unsupported',
+   'settings.statuses.clash.stopping',
+   'settings.statuses.clash.restarting',
+   'settings.statuses.clashService.installing',
