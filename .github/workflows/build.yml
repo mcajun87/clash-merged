@@ -56,6 +56,11 @@ jobs:
         shell: bash
         working-directory: desktop
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+      - name: Disable updater artifacts
+        shell: bash
+        working-directory: desktop
+        run: |
+          node -e "const fs=require('fs');const p='src-tauri/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.bundle.createUpdaterArtifacts=false;fs.writeFileSync(p,JSON.stringify(c,null,2))"
       - name: Build
         shell: bash
         working-directory: desktop
