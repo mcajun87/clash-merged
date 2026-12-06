@@ -21,14 +21,15 @@ const DEFAULT_SUB_URL: &str =
 /// Windows 上所有子进程都不给控制台，否则装完点开先闪一个 cmd 黑框
 #[cfg(windows)]
 #[allow(dead_code)]
-fn quiet(c: &mut Command) -> &mut Command {
+fn quiet(mut c: Command) -> Command {
     use std::os::windows::process::CommandExt;
-    c.creation_flags(CREATE_NO_WINDOW)
+    c.creation_flags(CREATE_NO_WINDOW);
+    c
 }
 
 #[cfg(not(windows))]
 #[allow(dead_code)]
-fn quiet(c: &mut Command) -> &mut Command {
+fn quiet(c: Command) -> Command {
     c
 }
 

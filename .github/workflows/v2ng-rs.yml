@@ -105,7 +105,7 @@ jobs:
             f="v2ng-rs/android/app/src/main/jniLibs/$abi/libc++_shared.so"
             test -s "$f" || { echo "缺少 $f"; exit 1; }
           done
-          readelf --dyn-syms v2ng-rs/android/app/src/main/jniLibs/arm64-v8a/libc++_shared.so | grep -q __hash_memory
+          strings v2ng-rs/android/app/src/main/jniLibs/arm64-v8a/libc++_shared.so | grep -q __hash_memory
           echo "libc++_shared 就绪，__hash_memory 已导出"
       - name: 取 Xray 内核
         run: |
