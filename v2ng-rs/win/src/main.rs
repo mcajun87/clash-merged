@@ -297,6 +297,14 @@ fn download_once(url: &str, dst: &Path) -> Result<(), String> {
 
 fn main() -> Result<(), slint::PlatformError> {
     let ui = MainWindow::new()?;
+    // 高 DPI 屏上 .slint 里的宽高是按物理像素创建窗体的，缩放后内容会被裁掉；
+    // 显式按逻辑 1080x700 设置物理尺寸，保证 125%/150%/175%/200% 缩放下布局完整。
+    ui.show()?;
+    {
+        let lf = ui.window().scale_factor().max(1.0);
+        ui.window()
+            .set_size(slint::PhysicalSize::new((1080.0 * lf) as u32, (700.0 * lf) as u32));
+    }
     let dir = store_dir();
     let settings = Settings::load(&dir.join("settings.json"));
     let (nodes, line) = load_nodes(&dir);
