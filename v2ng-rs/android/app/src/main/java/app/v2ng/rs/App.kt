@@ -11,6 +11,8 @@ import java.io.File
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
+        BootLog.attach(this)
+        BootLog.log("App.onCreate: 开始落资源")
         for (name in listOf("sub.txt", "geoip.dat", "geosite.dat")) {
             val dst = File(filesDir, name)
             if (dst.length() > 0) continue

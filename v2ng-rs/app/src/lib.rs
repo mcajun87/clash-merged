@@ -272,16 +272,59 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 #[cfg(target_os = "android")]
+fn boot_log(msg: &str) {
+    use std::io::Write;
+
+    static DIRS: std::sync::OnceLock<Vec<std::path::PathBuf>> = std::sync::OnceLock::new();
+    let dirs = DIRS.get_or_init(|| {
+        let mut v = Vec::new();
+        if let Ok(internal) = std::env::var("V2NG_HOME") {
+            if !internal.is_empty() {
+                v.push(std::path::PathBuf::from(&internal));
+                let ext = internal
+                    .replace("/data/user/0/", "/storage/emulated/0/Android/data/")
+                    .replace("/data/data/", "/storage/emulated/0/Android/data/");
+                if ext != internal {
+                    v.push(std::path::PathBuf::from(ext));
+                }
+            }
+        }
+        v
+    });
+
+    for d in dirs {
+        let _ = std::fs::create_dir_all(d);
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(d.join("boot.log"))
+        {
+            let _ = writeln!(f, "    [native] {msg}");
+        }
+    }
+}
+
+#[cfg(target_os = "android")]
 #[no_mangle]
 pub fn android_main(app: slint::android::AndroidApp) {
     if let Some(dir) = app.internal_data_path() {
         std::env::set_var("V2NG_HOME", dir);
     }
-    if let Err(e) = slint::android::init(app) {
-        eprintln!("slint android init 失败: {e}");
-        return;
+    boot_log("android_main: enter");
+    std::panic::set_hook(Box::new(|info| {
+        boot_log(&format!("PANIC: {info}"));
+    }));
+
+    match slint::android::init(app) {
+        Ok(()) => boot_log("slint android init: ok"),
+        Err(e) => {
+            boot_log(&format!("slint android init: FAILED {e}"));
+            return;
+        }
     }
-    if let Err(e) = run() {
-        eprintln!("v2ng-rs 退出: {e}");
+    boot_log("run: start");
+    match run() {
+        Ok(()) => boot_log("run: returned Ok (窗口已关闭)"),
+        Err(e) => boot_log(&format!("run: returned Err {e}")),
     }
 }
