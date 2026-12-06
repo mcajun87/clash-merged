@@ -1,0 +1,35 @@
+name: build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  engine:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build control plane
+        run: cargo build --release -p v2ctl
+      - name: Fetch subscription sample
+        run: curl -fsSL -o sub.txt https://raw.githubusercontent.com/mcajun87/free-node-aggregator/main/sub/sub.txt
+      - name: Parse and validate
+        run: |
+          ./target/release/v2ctl parse sub.txt --out nodes.json
+          ./target/release/v2ctl selftest sub.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nodes-json
+          path: nodes.json
+
+  ui-check:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Compile Slint UI
+        run: cargo check --manifest-path app/Cargo.toml
+        env:
+          SLINT_SKIP_BUILD: "0"

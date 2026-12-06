@@ -1,0 +1,336 @@
+import { ScrollView } from "std-widgets.slint";
+
+// v2ng-rs — Rust(Slint) 重画的信息结构：首页 / 设置 / 路由 / 资源文件
+// 数据全部由 Rust 侧注入；控件值变化通过回调回传 Rust 落盘。
+
+export struct NodeItem {
+    name: string,
+    addr: string,
+    proto: string,
+    latency: int,
+    usable: bool,
+}
+
+export struct SettingRow {
+    key: string,
+    section: string,
+    title: string,
+    desc: string,
+    kind: int, // 0 = 开关, 1 = 文本值, 2 = 只读说明
+    value: bool,
+    text: string,
+}
+
+export struct RouteRow {
+    title: string,
+    body: string,
+    outbound: string,
+    enabled: bool,
+    builtin: bool,
+}
+
+component Toggle inherits Rectangle {
+    in-out property <bool> checked: false;
+    width: 44px;
+    height: 24px;
+    border-radius: self.height / 2;
+    background: checked ? #7c5cff : #d2d2d8;
+    animate background { duration: 140ms; }
+    Rectangle {
+        x: checked ? parent.width - self.width - 2px : 2px;
+        y: 2px;
+        width: 20px;
+        height: 20px;
+        border-radius: 10px;
+        background: white;
+        animate x { duration: 140ms; }
+    }
+    TouchArea {
+        clicked => { checked = !checked; }
+    }
+}
+
+component TopBar inherits Rectangle {
+    in property <string> title;
+    in property <bool> show-back: false;
+    callback back();
+    height: 56px;
+    background: #6b5ce7;
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 8px;
+        alignment: start;
+        spacing: 4px;
+        if show-back: Rectangle {
+            width: 40px;
+            background: transparent;
+            Text {
+                text: "←";
+                color: white;
+                font-size: 22px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            TouchArea { clicked => { root.back(); } }
+        }
+        Text {
+            text: root.title;
+            color: white;
+            font-size: 19px;
+            vertical-alignment: center;
+            horizontal-alignment: left;
+        }
+    }
+}
+
+component NodeCard inherits Rectangle {
+    in property <NodeItem> item;
+    in property <bool> selected: false;
+    callback pick();
+    height: 76px;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: selected ? #7c5cff : #e6e6ec;
+    background: selected ? #f4f1ff : white;
+    HorizontalLayout {
+        padding: 10px;
+        spacing: 10px;
+        VerticalLayout {
+            spacing: 2px;
+            Text { text: item.name; font-size: 15px; color: item.usable ? #1d1d20 : #9a9aa2; }
+            Text { text: item.addr; font-size: 12px; color: #8a8a94; }
+        }
+        VerticalLayout {
+            alignment: end;
+            Text {
+                text: item.latency >= 0 ? item.latency + "ms" : "--";
+                font-size: 13px;
+                color: item.latency >= 0 && item.latency < 300 ? #17a06a : #d08030;
+                horizontal-alignment: right;
+            }
+            Text { text: item.proto; font-size: 12px; color: #8a8a94; horizontal-alignment: right; }
+        }
+    }
+    TouchArea { clicked => { root.pick(); } }
+}
+
+component RowSwitch inherits Rectangle {
+    in property <string> title;
+    in property <string> desc;
+    in-out property <bool> on: false;
+    callback flipped(bool);
+    height: desc == "" ? 48px : 62px;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            Text { text: title; font-size: 15px; color: #1d1d20; }
+            if desc != "": Text { text: desc; font-size: 12px; color: #8a8a94; wrap: word-wrap; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Toggle {
+                checked: root.on;
+                changed checked => { root.flipped(self.checked); }
+            }
+        }
+    }
+}
+
+component RowValue inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    callback edit();
+    height: 54px;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        Text { text: title; font-size: 15px; vertical-alignment: center; }
+        Text { text: root.text; font-size: 14px; color: #8a8a94; horizontal-alignment: right; vertical-alignment: center; }
+    }
+    TouchArea { clicked => { root.edit(); } }
+}
+
+component SectionHeader inherits Rectangle {
+    in property <string> text;
+    height: 36px;
+    background: #f6f6fa;
+    Text {
+        text: root.text;
+        color: #7c5cff;
+        font-size: 13px;
+        x: 16px;
+        vertical-alignment: center;
+    }
+}
+
+export component AppWindow inherits Window {
+    in-out property <int> page: 0;
+    in-out property <bool> connected: false;
+    in-out property <int> selected: -1;
+    in property <[NodeItem]> nodes: [];
+    in-out property <[SettingRow]> rows: [];
+    in property <[RouteRow]> routes: [];
+    in property <string> proxy-rate: "0 B/s ↑  0 B/s ↓";
+    in property <string> direct-rate: "0 B/s ↑  0 B/s ↓";
+    in property <string> status-text: "未连接";
+
+    callback toggle-connect();
+    callback pick-node(int);
+    callback navigate(int);
+    callback toggle-row(int);
+    callback toggle-route(int);
+
+    background: white;
+    title: "v2ng-rs";
+    preferred-width: 400px;
+    preferred-height: 820px;
+
+    VerticalLayout {
+        TopBar {
+            title: page == 0 ? "v2ng-rs" : page == 1 ? "设置" : page == 2 ? "路由设置" : "资源文件";
+            show-back: page != 0;
+            back => { root.navigate(0); }
+        }
+
+        if page == 0 : Rectangle {
+            VerticalLayout {
+                spacing: 0px;
+                Rectangle {
+                    height: 30px;
+                    Text {
+                        text: root.nodes.length + " 个节点";
+                        font-size: 12px;
+                        color: #8a8a94;
+                        x: 16px;
+                        vertical-alignment: center;
+                    }
+                }
+                ScrollView {
+                    VerticalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        padding-bottom: 8px;
+                        spacing: 8px;
+                        for item[idx] in root.nodes : NodeCard {
+                            item: item;
+                            selected: root.selected == idx;
+                            pick => { root.pick-node(idx); }
+                        }
+                    }
+                }
+            }
+        }
+
+        if page == 1 : Rectangle {
+            VerticalLayout {
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 0px;
+                        for row[idx] in root.rows : VerticalLayout {
+                            if idx == 0 || root.rows[idx - 1].section != row.section : SectionHeader { text: row.section; }
+                            if row.kind == 0 : RowSwitch {
+                                title: row.title;
+                                desc: row.desc;
+                                on: row.value;
+                                flipped(v) => { root.toggle-row(idx); }
+                            }
+                            if row.kind == 1 : RowValue {
+                                title: row.title + (row.desc == "" ? "" : "  ·  " + row.desc);
+                                text: row.text;
+                            }
+                            if row.kind == 2 : RowValue {
+                                title: row.title;
+                                text: row.text;
+                            }
+                            Rectangle { height: 1px; background: #f0f0f4; }
+                        }
+                    }
+                }
+            }
+        }
+
+        if page == 2 : Rectangle {
+            VerticalLayout {
+                RowValue { title: "域名策略"; text: "AsIs"; height: 56px; }
+                SectionHeader { text: "路由规则设置"; }
+                ScrollView {
+                    VerticalLayout {
+                        for r[idx] in root.routes : Rectangle {
+                            height: 78px;
+                            HorizontalLayout {
+                                padding-left: 16px;
+                                padding-right: 12px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 3px;
+                                    Text { text: r.title; font-size: 15px; }
+                                    Text { text: r.body; font-size: 12px; color: #8a8a94; }
+                                    Text { text: r.outbound; font-size: 12px; color: r.outbound == "direct" ? #17a06a : r.outbound == "block" ? #d04545 : #7c5cff; }
+                                }
+                                Text { text: "✎"; font-size: 16px; vertical-alignment: center; }
+                                VerticalLayout {
+                                    alignment: center;
+                                    Toggle { checked: r.enabled; changed checked => { root.toggle-route(idx); } }
+                                }
+                            }
+                            Rectangle { height: 1px; background: #f0f0f4; }
+                        }
+                    }
+                }
+            }
+        }
+
+        if page == 3 : Rectangle {
+            VerticalLayout {
+                SectionHeader { text: "Geo 文件来源（可选）"; }
+                RowValue { title: "Loyalsoldier/v2ray-rules-dat"; text: "默认"; }
+                SectionHeader { text: "资源文件"; }
+                RowValue { title: "geosite.dat"; text: "8.3 MB"; }
+                RowValue { title: "geoip.dat"; text: "17.7 MB"; }
+            }
+        }
+
+        // 底部状态栏（首页）/ 或返回首页的页面切换
+        Rectangle {
+            height: 72px;
+            background: #6b5ce7;
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 12px;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    Text { text: "代理"; color: #d9d3ff; font-size: 12px; }
+                    Text { text: root.proxy-rate; color: white; font-size: 12px; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    Text { text: "直连"; color: #d9d3ff; font-size: 12px; }
+                    Text { text: root.direct-rate; color: white; font-size: 12px; }
+                }
+                Rectangle {
+                    width: 110px;
+                    background: transparent;
+                    VerticalLayout {
+                        alignment: center;
+                        Text { text: root.status-text; color: white; font-size: 13px; }
+                        Text { text: root.connected ? "点此断开" : "点此连接"; color: #d9d3ff; font-size: 11px; }
+                    }
+                    TouchArea { clicked => { root.toggle-connect(); } }
+                }
+                Rectangle {
+                    width: 44px;
+                    height: 44px;
+                    border-radius: 22px;
+                    background: #8a7cff;
+                    Text { text: "◉"; color: white; font-size: 20px; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+        }
+    }
+}
