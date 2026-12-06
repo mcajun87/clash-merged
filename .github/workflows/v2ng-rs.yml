@@ -98,14 +98,15 @@ jobs:
           done
           echo "hev 预编译库就绪"
 
-      - name: 落 libc++_shared（Skia 需要）
+      - name: 校验 libc++_shared（NDK r30 版，导出 __hash_memory）
         run: |
           set -e
-          LIB="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib"
-          install -D -m0644 "$LIB/aarch64-linux-android/libc++_shared.so" v2ng-rs/android/app/src/main/jniLibs/arm64-v8a/libc++_shared.so
-          install -D -m0644 "$LIB/arm-linux-androideabi/libc++_shared.so" v2ng-rs/android/app/src/main/jniLibs/armeabi-v7a/libc++_shared.so
-          ls -l v2ng-rs/android/app/src/main/jniLibs/*/libc++_shared.so
-
+          for abi in arm64-v8a armeabi-v7a; do
+            f="v2ng-rs/android/app/src/main/jniLibs/$abi/libc++_shared.so"
+            test -s "$f" || { echo "缺少 $f"; exit 1; }
+          done
+          readelf --dyn-syms v2ng-rs/android/app/src/main/jniLibs/arm64-v8a/libc++_shared.so | grep -q __hash_memory
+          echo "libc++_shared 就绪，__hash_memory 已导出"
       - name: 取 Xray 内核
         run: |
           set -e

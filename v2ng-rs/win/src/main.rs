@@ -14,6 +14,10 @@ slint::include_modules!();
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+/// 内置默认订阅（原生 v2rayN sub.txt，Xray 直接吃）
+const DEFAULT_SUB_URL: &str =
+    "https://raw.githubusercontent.com/mcajun87/free-node-aggregator/main/sub/sub.txt";
+
 /// Windows 上所有子进程都不给控制台，否则装完点开先闪一个 cmd 黑框
 #[cfg(windows)]
 #[allow(dead_code)]
@@ -428,6 +432,12 @@ fn main() -> Result<(), slint::PlatformError> {
             .set_size(slint::PhysicalSize::new((1080.0 * lf) as u32, (700.0 * lf) as u32));
     }
     let dir = store_dir();
+    let sub_url = std::fs::read_to_string(dir.join("sub_url.txt"))
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| DEFAULT_SUB_URL.to_string());
+    ui.set_sub_url(sub_url.into());
     let settings = Settings::load(&dir.join("settings.json"));
     let (nodes, line) = load_nodes(&dir);
     let selected = std::fs::read_to_string(dir.join("selected.txt"))
@@ -497,7 +507,10 @@ fn main() -> Result<(), slint::PlatformError> {
             let ui_w2 = ui_w.clone();
             std::thread::spawn(move || {
                 let p = dir.join("sub.txt");
-                let res = download(url.trim(), &p);
+                let res = download(url.trim(), &p)
+                    .map(|_| {
+                        let _ = std::fs::write(dir.join("sub_url.txt"), url.trim());
+                    });
                 let (nodes, line) = match res {
                     Ok(()) => load_nodes(&dir),
                     Err(e) => (Vec::new(), format!("下载失败：{e}")),
