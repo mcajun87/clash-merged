@@ -9,9 +9,22 @@ import java.io.File
  * 之后 Rust 侧只认 filesDir，不再碰 assets。
  */
 class App : Application() {
+    companion object {
+        /** Skia 依赖 libc++，必须先于 libv2ng_rs.so 载入，否则 dlopen 找不到 C++ 符号 */
+        @Volatile private var cxxLoaded = false
+
+        fun loadCxx() {
+            if (cxxLoaded) return
+            runCatching { System.loadLibrary("c++_shared") }
+                .onSuccess { cxxLoaded = true }
+                .onFailure { BootLog.log("loadLibrary c++_shared 失败: $it") }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         BootLog.attach(this)
+        loadCxx()
         BootLog.log("App.onCreate: 开始落资源")
         for (name in listOf("sub.txt", "geoip.dat", "geosite.dat")) {
             val dst = File(filesDir, name)

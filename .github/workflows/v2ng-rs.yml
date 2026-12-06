@@ -98,6 +98,14 @@ jobs:
           done
           echo "hev 预编译库就绪"
 
+      - name: 落 libc++_shared（Skia 需要）
+        run: |
+          set -e
+          LIB="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib"
+          install -D -m0644 "$LIB/aarch64-linux-android/libc++_shared.so" v2ng-rs/android/app/src/main/jniLibs/arm64-v8a/libc++_shared.so
+          install -D -m0644 "$LIB/arm-linux-androideabi/libc++_shared.so" v2ng-rs/android/app/src/main/jniLibs/armeabi-v7a/libc++_shared.so
+          ls -l v2ng-rs/android/app/src/main/jniLibs/*/libc++_shared.so
+
       - name: 取 Xray 内核
         run: |
           set -e

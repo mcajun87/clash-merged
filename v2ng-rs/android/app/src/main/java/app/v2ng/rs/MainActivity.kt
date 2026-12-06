@@ -11,6 +11,7 @@ import android.os.Bundle
 class MainActivity : NativeActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         BootLog.log("MainActivity.onCreate enter")
+        App.loadCxx()
         try {
             super.onCreate(savedInstanceState)
             BootLog.log("MainActivity.onCreate ok (native 已接管)")
