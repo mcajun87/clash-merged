@@ -1,0 +1,129 @@
+diff --git a/src-tauri/src/cmd/mod.rs b/src-tauri/src/cmd/mod.rs
+index 1ad87986..deb28fed 100644
+--- a/src-tauri/src/cmd/mod.rs
++++ b/src-tauri/src/cmd/mod.rs
+@@ -112,6 +112,9 @@ pub mod verge;
+ pub mod webdav;
+ pub mod wsl;
+ pub mod wsl_logic;
++pub mod v2core;
++pub mod v2core_logic;
++pub use v2core::*;
+ 
+ // Re-export all command functions for backwards compatibility
+ pub use app::*;
+diff --git a/src-tauri/src/cmd/profile.rs b/src-tauri/src/cmd/profile.rs
+index 3e6283ff..a158dc19 100644
+--- a/src-tauri/src/cmd/profile.rs
++++ b/src-tauri/src/cmd/profile.rs
+@@ -399,9 +399,11 @@ pub async fn patch_profiles_config(profiles: ProfileSelection) -> CmdResult<Vali
+         d.patch_current(target_profile);
+     });
+ 
+-    perform_config_update(target_profile, previous_profile.as_ref())
++    let outcome = perform_config_update(target_profile, previous_profile.as_ref())
+         .await
+-        .map_err(|error| coded_error("PROFILE_SWITCH_FAILED", error))
++        .map_err(|error| coded_error("PROFILE_SWITCH_FAILED", error))?;
++    crate::cmd::v2core::ensure_active();
++    Ok(outcome)
+ }
+ 
+ pub async fn patch_profiles_config_by_profile_index(profile_index: String) -> CmdResult<ValidationOutcome> {
+diff --git a/src-tauri/src/config/prfitem.rs b/src-tauri/src/config/prfitem.rs
+index 85e346bd..20473bb8 100644
+--- a/src-tauri/src/config/prfitem.rs
++++ b/src-tauri/src/config/prfitem.rs
+@@ -142,6 +142,7 @@ pub(crate) async fn build_remote_profile(
+         option,
+         body,
+     } = prepare_remote_refresh(downloaded, option).await?;
++    let body = crate::cmd::v2core::rewrite_profile(&uid, body.to_string()).into();
+ 
+     Ok(PrfItem {
+         uid: Some(uid),
+diff --git a/src-tauri/src/config/profiles.rs b/src-tauri/src/config/profiles.rs
+index 121cbe78..d6e4ab57 100644
+--- a/src-tauri/src/config/profiles.rs
++++ b/src-tauri/src/config/profiles.rs
+@@ -304,7 +304,8 @@ pub(crate) async fn save_remote_refresh(uid: &str, url: &str, refresh: RemotePro
+             .file
+             .get_or_insert_with(|| format!("{}.yaml", help::get_uid("R")).into());
+         let path = dirs::app_profiles_dir()?.join(file.as_str());
+-        fs::write(&path, refresh.body.as_bytes())
++        let body = crate::cmd::v2core::rewrite_profile(uid, refresh.body.as_str().to_string());
++        fs::write(&path, body.as_bytes())
+             .await
+             .with_context(|| format!("failed to write to file \"{file}\""))?;
+         save_profiles(&profiles).await?;
+diff --git a/src-tauri/src/ipc.rs b/src-tauri/src/ipc.rs
+index aa537400..f6dbed69 100644
+--- a/src-tauri/src/ipc.rs
++++ b/src-tauri/src/ipc.rs
+@@ -12,6 +12,11 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
+             cmd::wsl_enable,
+             cmd::wsl_disable,
+             cmd::wsl_check,
++            cmd::v2_nodes,
++            cmd::v2_select,
++            cmd::v2_ensure,
++            cmd::v2_stop,
++            cmd::v2_test_delay,
+             cmd::save_proxy_ports,
+             cmd::get_sys_proxy,
+             cmd::get_auto_proxy,
+diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
+index 7a690560..abafdf8a 100644
+--- a/src-tauri/src/lib.rs
++++ b/src-tauri/src/lib.rs
+@@ -236,6 +236,7 @@ pub fn run() -> std::process::ExitCode {
+                 log_setup_panic("window-core", panic);
+             }
+ 
++            crate::cmd::v2core::ensure_active();
+             Ok(())
+         })
+         .invoke_handler(app_init::generate_handlers());
+diff --git a/src-tauri/tauri.conf.json b/src-tauri/tauri.conf.json
+index 6807524f..8141c983 100755
+--- a/src-tauri/tauri.conf.json
++++ b/src-tauri/tauri.conf.json
+@@ -14,7 +14,7 @@
+     ],
+     "resources": ["resources"],
+     "publisher": "Clash Verge Rev",
+-    "externalBin": ["sidecar/verge-mihomo", "sidecar/verge-mihomo-alpha"],
++    "externalBin": ["sidecar/verge-mihomo", "sidecar/verge-mihomo-alpha", "sidecar/v2core"],
+     "copyright": "GNU General Public License v3.0",
+     "category": "DeveloperTool",
+     "shortDescription": "Clash Verge Rev",
+diff --git a/src/pages/settings.tsx b/src/pages/settings.tsx
+index 4ac5efc5..1d07e0f9 100644
+--- a/src/pages/settings.tsx
++++ b/src/pages/settings.tsx
+@@ -8,6 +8,7 @@ import SettingClash from '@/components/setting/setting-clash'
+ import SettingSystem from '@/components/setting/setting-system'
+ import SettingVergeAdvanced from '@/components/setting/setting-verge-advanced'
+ import SettingVergeBasic from '@/components/setting/setting-verge-basic'
++import SettingV2Core from '@/components/setting/setting-v2core'
+ import SettingWsl from '@/components/setting/setting-wsl'
+ import { SettingsSearch } from '@/components/setting/settings-search'
+ import { showNotice } from '@/services/notice-service'
+@@ -144,6 +145,17 @@ const SettingPage = () => {
+                 <SettingWsl onError={onError} />
+               </Box>
+             </Grid>
++            <Grid size={12}>
++              <Box
++                sx={{
++                  borderRadius: 2,
++                  marginTop: 1.5,
++                  backgroundColor: isDark ? '#282a36' : '#ffffff',
++                }}
++              >
++                <SettingV2Core onError={onError} />
++              </Box>
++            </Grid>
+           </Grid>
+         </BasePage>
+       )}
