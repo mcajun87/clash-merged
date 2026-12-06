@@ -710,7 +710,7 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    if root.page == 0 || root.page == 5 || root.page == 6 : Rectangle {
+                    if root.page == 5 || root.page == 6 : Rectangle {
                         width: 30px;
                         height: 30px;
                         border-radius: 8px;
@@ -735,6 +735,10 @@ export component MainWindow inherits Window {
                     if root.page == 0 : IconButton {
                         source: @image-url("icons/help.svg");
                         clicked => { root.status = root.stat-line; }
+                    }
+                    if root.page == 0 : IconButton {
+                        source: @image-url("icons/gear.svg");
+                        clicked => { root.page = 7; }
                     }
                     if root.page == 7 : Rectangle {
                         width: 190px;
