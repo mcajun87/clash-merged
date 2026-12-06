@@ -9,7 +9,7 @@ android {
 
     defaultConfig {
         applicationId = "app.v2ng.rs"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 34
         versionCode = 1
         versionName = "0.1.0"
