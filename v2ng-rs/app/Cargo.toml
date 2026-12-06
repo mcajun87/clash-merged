@@ -21,3 +21,7 @@ v2ctl = { path = "../crates/v2ctl" }
 
 [build-dependencies]
 slint-build = "1.19"
+
+[patch.crates-io]
+const-field-offset-macro = { path = "vendor/const-field-offset-macro" }
+bindgen = { path = "vendor/bindgen" }

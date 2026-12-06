@@ -146,7 +146,7 @@ class V2RayVpnService : VpnService() {
             Notification.Builder(this, CHANNEL) else Notification.Builder(this)
         return b.setContentTitle(title)
             .setContentText(text)
-            .setSmallIcon(android.R.drawable.stat_sys_vpn_ic)
+            .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setOngoing(true)
             .setContentIntent(open)
             .build()
