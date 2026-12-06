@@ -117,7 +117,7 @@ jobs:
       - name: Build
         working-directory: android
         run: |
-          dart tool/package.dart android --env stable -v || (sleep 90; dart tool/package.dart android --env stable -v)
+          dart tool/package.dart android --env stable --arch arm64 --arch armv7 -v || (sleep 90; dart tool/package.dart android --env stable --arch arm64 --arch armv7 -v)
       - uses: actions/upload-artifact@v7
         with:
           name: android-apk
