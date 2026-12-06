@@ -67,11 +67,22 @@ pub fn rewrite_profile(uid: &str, body: String) -> String {
     };
     let selected = read_store(uid).map(|store| store.selected).unwrap_or(0);
     let selected = if selected >= nodes.len() { 0 } else { selected };
-    write_store(uid, &NodeStore {
+    let store = NodeStore {
         selected,
         nodes: nodes.clone(),
-    });
+    };
+    write_store(uid, &store);
+    if engine_idle() {
+        let _ = start(uid, &store);
+    }
     v2core_logic::mihomo_stub(ENGINE_PORT)
+}
+
+fn engine_idle() -> bool {
+    engine_cell()
+        .lock()
+        .map(|guard| guard.is_none())
+        .unwrap_or(false)
 }
 
 fn write_store(uid: &str, store: &NodeStore) {
@@ -186,6 +197,9 @@ pub fn ensure_active() {
             return;
         };
         if let Some(store) = read_store(uid.as_str()) {
+            if is_running(uid.as_str()) {
+                return;
+            }
             let selected = if store.selected >= store.nodes.len() {
                 0
             } else {
