@@ -1,0 +1,37 @@
+name: v2ng-rs
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [v2ng-rs]
+    paths:
+      - 'v2ng-rs/**'
+
+jobs:
+  engine:
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: v2ng-rs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release -p v2ctl
+      - run: curl -fsSL -o sub.txt https://raw.githubusercontent.com/mcajun87/free-node-aggregator/main/sub/sub.txt
+      - run: |
+          ./target/release/v2ctl parse sub.txt --out nodes.json
+          ./target/release/v2ctl selftest sub.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v2ng-rs-nodes
+          path: v2ng-rs/nodes.json
+
+  ui-check:
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: v2ng-rs/app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo check
