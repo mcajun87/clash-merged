@@ -59,6 +59,11 @@ jobs:
         shell: bash
         working-directory: desktop
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+      - name: Disable updater artifacts
+        shell: bash
+        working-directory: desktop
+        run: |
+          node -e "const fs=require('fs');const p='src-tauri/tauri.conf.json';const j=JSON.parse(fs.readFileSync(p,'utf8'));j.bundle=j.bundle||{};j.bundle.createUpdaterArtifacts=false;fs.writeFileSync(p,JSON.stringify(j,null,2));"
       - name: Build
         shell: bash
         working-directory: desktop
@@ -111,7 +116,8 @@ jobs:
         run: flutter pub get
       - name: Build
         working-directory: android
-        run: dart tool/package.dart android --env stable -v
+        run: |
+          dart tool/package.dart android --env stable -v || (sleep 90; dart tool/package.dart android --env stable -v)
       - uses: actions/upload-artifact@v7
         with:
           name: android-apk
