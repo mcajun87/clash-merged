@@ -17,7 +17,7 @@ android {
     }
 
     sourceSets["main"].jniLibs.srcDirs("src/main/jniLibs")
-    sourceSets["main"].assets.srcDirs("../assets")
+    sourceSets["main"].assets.srcDirs("../../assets")
 
     buildTypes {
         release {
