@@ -142,3 +142,61 @@ jobs:
           name: v2ng-rs-apk
           path: v2ng-rs/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: v2ng-rs/win -> target
+
+      - name: 编译桌面端（Slint 软件渲染）
+        run: cargo build --release --manifest-path v2ng-rs/win/Cargo.toml
+
+      - name: 组装便携包（exe + xray + geo + 订阅）
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dist = "v2ng-rs/win/dist/v2ng-win"
+          New-Item -ItemType Directory -Force $dist | Out-Null
+          Copy-Item v2ng-rs/win/target/release/v2ng-win.exe $dist
+
+          $base = "https://github.com/XTLS/Xray-core/releases/download/$env:XRAY_TAG"
+          curl.exe -fsSL -o xray.zip "$base/Xray-windows-64.zip"
+          Expand-Archive xray.zip -DestinationPath xray -Force
+          Copy-Item xray/xray.exe $dist
+
+          curl.exe -fsSL -o "$dist/geoip.dat" "https://raw.githubusercontent.com/Loyalsoldier/v2ray-rules-dat/release/geoip.dat"
+          curl.exe -fsSL -o "$dist/geosite.dat" "https://raw.githubusercontent.com/Loyalsoldier/v2ray-rules-dat/release/geosite.dat"
+          curl.exe -fsSL -o "$dist/sub.txt" "https://raw.githubusercontent.com/mcajun87/free-node-aggregator/main/sub/sub.txt"
+
+          @"
+          v2ng-win —— Windows 桌面端（Clash 风格界面 / Rust Slint / Xray 内核）
+
+          用法
+            1. 解压整个文件夹到任意目录（不要只拷 exe，xray.exe 与 geo*.dat 要在一起）
+            2. 双击 v2ng-win.exe
+            3. 「订阅」页填远程链接 → 下载导入；或直接把 sub.txt 路径填进去 → 从文件导入
+            4. 「代理」页点节点选中 → 回「首页」点连接
+            5. 需要系统代理就打开「系统代理」开关（写 HKCU Internet Settings，127.0.0.1:10809）
+            6. 浏览器/客户端手动填 SOCKS5 127.0.0.1:10808
+
+          说明
+            - 同目录有 xray.exe 时即为便携模式，配置、日志、生成的 xray.json 都写在本目录
+            - 双击 exe 所在目录下的 core.log 可看内核日志
+            - raw.githubusercontent.com 拉不动时会自动换 jsDelivr / ghproxy 镜像重试
+          "@ | Set-Content -Path "$dist/README.txt" -Encoding UTF8
+
+          Compress-Archive -Path $dist -DestinationPath v2ng-win.zip -Force
+          Get-ChildItem $dist | Select-Object Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v2ng-win
+          path: v2ng-win.zip
+          if-no-files-found: error

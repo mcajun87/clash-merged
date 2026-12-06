@@ -1,0 +1,26 @@
+[package]
+name = "v2ng-win"
+version = "0.1.0"
+edition = "2021"
+description = "v2ng-rs Windows desktop client (Clash Verge style UI, Xray core, native v2rayN sub.txt)"
+
+[workspace]
+
+[[bin]]
+name = "v2ng-win"
+path = "src/main.rs"
+
+[dependencies]
+slint = { version = "1.19", default-features = false, features = ["backend-winit", "renderer-software", "compat-1-2", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+v2ctl = { path = "../crates/v2ctl" }
+
+[build-dependencies]
+slint-build = "1.19"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
