@@ -1,4 +1,4 @@
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::collections::HashMap;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -295,6 +295,101 @@ fn download_once(url: &str, dst: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Clash Verge「解锁测试」里的站点清单
+const SITES: &[(&str, &str)] = &[
+    ("哔哩哔哩大陆", "https://www.bilibili.com"),
+    ("哔哩哔哩港澳台", "https://www.bilibili.com/bangumi/media/md28228367"),
+    ("Bahamut Anime", "https://ani.gamer.com.tw/"),
+    ("ChatGPT Web", "https://chatgpt.com/"),
+    ("Claude", "https://claude.ai/"),
+    ("Disney+", "https://www.disneyplus.com/"),
+    ("Gemini", "https://gemini.google.com/"),
+    ("Muse AI", "https://muse.ai/"),
+    ("Netflix", "https://www.netflix.com/"),
+    ("Prime Video", "https://www.primevideo.com/"),
+    ("Spotify", "https://open.spotify.com/"),
+    ("TikTok", "https://www.tiktok.com/"),
+    ("YouTube Premium", "https://www.youtube.com/premium"),
+];
+
+fn site_rows() -> Vec<SiteRow> {
+    SITES
+        .iter()
+        .map(|(n, _)| SiteRow {
+            name: (*n).into(),
+            result: "待检测".into(),
+            state: 0,
+        })
+        .collect()
+}
+
+fn set_site(ui: &MainWindow, i: usize, state: i32, result: &str) {
+    if let Some(vm) = ui.get_sites().as_any().downcast_ref::<VecModel<SiteRow>>() {
+        if let Some(old) = vm.row_data(i) {
+            vm.set_row_data(
+                i,
+                SiteRow {
+                    name: old.name,
+                    result: result.into(),
+                    state,
+                },
+            );
+        }
+    }
+}
+
+/// 走本地 SOCKS5 入站真连一次，拿到 HTTP 状态码就算通
+fn probe_site(url: &str, port: u16) -> (i32, String) {
+    let mut c = Command::new("curl.exe");
+    c.arg("-s")
+        .arg("-o")
+        .arg("NUL")
+        .arg("-w")
+        .arg("%{http_code} %{time_total}")
+        .arg("--max-time")
+        .arg("10")
+        .arg("-x")
+        .arg(format!("socks5h://127.0.0.1:{port}"))
+        .arg(url)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(CREATE_NO_WINDOW);
+    }
+    match c.output() {
+        Ok(out) => {
+            let txt = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            let code = txt
+                .split_whitespace()
+                .next()
+                .and_then(|x| x.parse::<u16>().ok())
+                .unwrap_or(0);
+            if code == 0 {
+                (2, "连接失败".to_string())
+            } else if code < 400 || code == 403 || code == 401 {
+                (1, format!("HTTP {code}"))
+            } else {
+                (2, format!("HTTP {code}"))
+            }
+        }
+        Err(_) => (2, "调用 curl 失败".to_string()),
+    }
+}
+
+fn reg_query_autostart() -> bool {
+    let out = Command::new("reg")
+        .args([
+            "query",
+            "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+            "/v",
+            "v2ng-win",
+        ])
+        .output();
+    matches!(out, Ok(o) if o.status.success())
+}
+
 fn main() -> Result<(), slint::PlatformError> {
     let ui = MainWindow::new()?;
     // 高 DPI 屏上 .slint 里的宽高是按物理像素创建窗体的，缩放后内容会被裁掉；
@@ -331,7 +426,28 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.set_active_name(selected_name(&rt).into());
         ui.set_active_index(rt.selected.map(|i| i as i32).unwrap_or(-1));
         ui.set_stat_line(stat_line(&rt.nodes, &rt.settings).into());
+        ui.set_node_count(rt.nodes.len() as i32);
+        ui.set_log_level(rt.settings.log_level.clone().into());
+        ui.set_autostart(reg_query_autostart());
+        ui.set_active_proto(
+            rt.selected
+                .and_then(|i| rt.nodes.get(i))
+                .map(|n| n.proto.label().to_string())
+                .unwrap_or_default()
+                .into(),
+        );
         push_nodes(&ui, &rt);
+    }
+    ui.set_sites(ModelRc::new(VecModel::from(site_rows())));
+    if let Ok(t) = std::fs::read_to_string(dir.join("theme.txt")) {
+        if let Ok(v) = t.trim().parse::<i32>() {
+            Th::get(&ui).set_pref(v);
+        }
+    }
+    if let Ok(v) = std::fs::read_to_string(dir.join("core-version.txt")) {
+        ui.set_core_version(v.trim().into());
+    } else {
+        ui.set_core_version("Xray 25.x（随包的 xray.exe）".into());
     }
     ui.set_status(if line.is_empty() { "就绪".into() } else { line.clone().into() });
 
@@ -623,6 +739,209 @@ fn main() -> Result<(), slint::PlatformError> {
                 ui.set_status(msg.into());
                 ui.set_stat_line(line.into());
             }
+        });
+    }
+
+    // 单站解锁测试
+    {
+        let ui_w = ui.as_weak();
+        let rt2 = rt.clone();
+        ui.on_test_site(move |i| {
+            let idx = i.max(0) as usize;
+            let (port, running) = {
+                let rt = rt2.lock().unwrap();
+                (rt.settings.local_port, rt.child.is_some())
+            };
+            if !running {
+                if let Some(u) = ui_w.upgrade() {
+                    u.set_status("先连接内核，解锁测试才走代理".into());
+                }
+                return;
+            }
+            let Some((name, url)) = SITES.get(idx).copied() else {
+                return;
+            };
+            if let Some(u) = ui_w.upgrade() {
+                set_site(&u, idx, 3, "检测中");
+                u.set_status(format!("检测 {name} …").into());
+            }
+            let ui_w2 = ui_w.clone();
+            std::thread::spawn(move || {
+                let (st, detail) = probe_site(url, port);
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(u) = ui_w2.upgrade() {
+                        set_site(&u, idx, st, &detail);
+                        u.set_status(format!("{name}：{detail}").into());
+                    }
+                });
+            });
+        });
+    }
+
+    // 测试全部
+    {
+        let ui_w = ui.as_weak();
+        let rt2 = rt.clone();
+        ui.on_test_all(move || {
+            let (port, running) = {
+                let rt = rt2.lock().unwrap();
+                (rt.settings.local_port, rt.child.is_some())
+            };
+            if !running {
+                if let Some(u) = ui_w.upgrade() {
+                    u.set_status("先连接内核，解锁测试才走代理".into());
+                }
+                return;
+            }
+            if let Some(u) = ui_w.upgrade() {
+                u.set_testing_all(true);
+                for i in 0..SITES.len() {
+                    set_site(&u, i, 3, "检测中");
+                }
+                u.set_status("解锁测试中…".into());
+            }
+            let ui_w2 = ui_w.clone();
+            std::thread::spawn(move || {
+                let mut ok = 0usize;
+                for (i, (_name, url)) in SITES.iter().enumerate() {
+                    let (st, detail) = probe_site(url, port);
+                    if st == 1 {
+                        ok += 1;
+                    }
+                    let w = ui_w2.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(u) = w.upgrade() {
+                            set_site(&u, i, st, &detail);
+                        }
+                    });
+                }
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(u) = ui_w2.upgrade() {
+                        u.set_testing_all(false);
+                        u.set_status(format!("解锁测试完成：{ok}/{} 可用", SITES.len()).into());
+                    }
+                });
+            });
+        });
+    }
+
+    // 更新 GeoData
+    {
+        let ui_w = ui.as_weak();
+        let rt2 = rt.clone();
+        ui.on_update_geo(move || {
+            let dir = rt2.lock().unwrap().dir.clone();
+            if let Some(u) = ui_w.upgrade() {
+                u.set_status("正在下载 geoip.dat / geosite.dat …".into());
+            }
+            let ui_w2 = ui_w.clone();
+            std::thread::spawn(move || {
+                let a = download(
+                    "https://raw.githubusercontent.com/Loyalsoldier/v2ray-rules-dat/release/geoip.dat",
+                    &dir.join("geoip.dat"),
+                );
+                let b = download(
+                    "https://raw.githubusercontent.com/Loyalsoldier/v2ray-rules-dat/release/geosite.dat",
+                    &dir.join("geosite.dat"),
+                );
+                let msg = match (a, b) {
+                    (Ok(()), Ok(())) => "GeoData 已更新，重连后生效".to_string(),
+                    (Err(e), _) | (_, Err(e)) => format!("GeoData 更新失败：{e}"),
+                };
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(u) = ui_w2.upgrade() {
+                        u.set_status(msg.into());
+                    }
+                });
+            });
+        });
+    }
+
+    // 主题
+    {
+        let rt2 = rt.clone();
+        ui.on_set_theme(move |m| {
+            let dir = rt2.lock().unwrap().dir.clone();
+            let _ = std::fs::write(dir.join("theme.txt"), m.to_string());
+        });
+    }
+
+    // 开机自启
+    {
+        let ui_w = ui.as_weak();
+        ui.on_toggle_autostart(move |on| {
+            let exe = std::env::current_exe().unwrap_or_default();
+            let r = if on {
+                Command::new("reg")
+                    .args([
+                        "add",
+                        "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+                        "/v",
+                        "v2ng-win",
+                        "/t",
+                        "REG_SZ",
+                        "/d",
+                        &format!("\"{}\"", exe.display()),
+                        "/f",
+                    ])
+                    .output()
+            } else {
+                Command::new("reg")
+                    .args([
+                        "delete",
+                        "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+                        "/v",
+                        "v2ng-win",
+                        "/f",
+                    ])
+                    .output()
+            };
+            let ok = matches!(&r, Ok(o) if o.status.success());
+            if let Some(u) = ui_w.upgrade() {
+                u.set_autostart(if on { ok } else { false });
+                u.set_status(
+                    if ok {
+                        if on { "已加入开机自启" } else { "已取消开机自启" }
+                    } else {
+                        "自启注册失败"
+                    }
+                    .into(),
+                );
+            }
+        });
+    }
+
+    // 日志等级循环
+    {
+        let ui_w = ui.as_weak();
+        let rt2 = rt.clone();
+        ui.on_cycle_log_level(move || {
+            const LV: [&str; 4] = ["error", "warning", "info", "debug"];
+            let mut rt = rt2.lock().unwrap();
+            let cur = LV
+                .iter()
+                .position(|x| *x == rt.settings.log_level)
+                .unwrap_or(1);
+            let next = LV[(cur + 1) % LV.len()].to_string();
+            rt.settings.log_level = next.clone();
+            let sp = rt.dir.join("settings.json");
+            let _ = rt.settings.save(&sp);
+            drop(rt);
+            if let Some(u) = ui_w.upgrade() {
+                u.set_log_level(next.clone().into());
+                u.set_status(format!("日志等级：{next}（重连生效）").into());
+            }
+        });
+    }
+
+    // 退出
+    {
+        let rt2 = rt.clone();
+        ui.on_quit_app(move || {
+            if let Ok(mut rt) = rt2.lock() {
+                stop_core(&mut rt);
+            }
+            std::process::exit(0);
         });
     }
 
