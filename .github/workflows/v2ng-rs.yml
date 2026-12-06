@@ -195,6 +195,28 @@ jobs:
           Compress-Archive -Path $dist -DestinationPath v2ng-win.zip -Force
           Get-ChildItem $dist | Select-Object Name, Length
 
+      - name: 打安装包（NSIS）
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $nsis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          if (-not (Test-Path $nsis)) {
+            choco install nsis -y --no-progress
+          }
+          if (-not (Test-Path $nsis)) { throw "找不到 makensis.exe" }
+          Push-Location v2ng-rs/win
+          & $nsis /V2 installer.nsi
+          if ($LASTEXITCODE -ne 0) { throw "makensis 失败: $LASTEXITCODE" }
+          Pop-Location
+          Move-Item -Force v2ng-rs/win/v2ng-win-0.1.0-setup.exe .
+          Get-Item v2ng-win-0.1.0-setup.exe | Select-Object Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v2ng-win-setup
+          path: v2ng-win-0.1.0-setup.exe
+          if-no-files-found: error
+
       - uses: actions/upload-artifact@v4
         with:
           name: v2ng-win

@@ -28,11 +28,22 @@ fn exe_dir() -> Option<PathBuf> {
         .and_then(|p| p.parent().map(|d| d.to_path_buf()))
 }
 
-/// 便携模式：exe 同目录放了 xray.exe，就把配置目录放在 exe 旁边（免安装、U 盘可带走）
+/// 便携模式：exe 同目录放了 xray.exe 且目录可写，就把配置目录放在 exe 旁边（免安装、U 盘可带走）。
+/// 装到 Program Files 时目录只读，自动退回 %APPDATA%\v2ng-win。
+fn dir_is_writable(d: &Path) -> bool {
+    let probe = d.join(".write-probe");
+    match std::fs::OpenOptions::new().create(true).write(true).open(&probe) {
+        Ok(_) => {
+            let _ = std::fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
+    }
+}
+
 fn store_dir() -> PathBuf {
     if let Some(d) = exe_dir() {
-        if d.join("xray.exe").exists() {
-            let _ = std::fs::create_dir_all(&d);
+        if d.join("xray.exe").exists() && dir_is_writable(&d) {
             return d;
         }
     }
