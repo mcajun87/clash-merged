@@ -25,7 +25,7 @@ const ERR_TUN: jint = -3;
 
 struct Hev {
     _lib: Library,
-    stop: unsafe extern "C" fn(),
+    quit: unsafe extern "C" fn(),
     stats: unsafe extern "C" fn(*mut usize, *mut usize, *mut usize, *mut usize),
     thread: Option<std::thread::JoinHandle<()>>,
 }
@@ -91,7 +91,7 @@ pub extern "system" fn Java_app_v2ng_rs_V2RayVpnService_nativeStart<'l>(
     xray_path: JString<'l>,
     hev_path: JString<'l>,
     socks_port: jint,
-    _mtu: jint,
+    mtu: jint,
 ) -> jint {
     let data_dir = PathBuf::from(jstr(&mut env, data_dir));
     let xray_path = jstr(&mut env, xray_path);
@@ -179,23 +179,16 @@ pub extern "system" fn Java_app_v2ng_rs_V2RayVpnService_nativeStart<'l>(
             return ERR_TUN;
         }
     };
-    let init: unsafe extern "C" fn(c_int) -> c_int = match unsafe { sym(&lib, b"hev_socks5_tunnel_init\0") } {
-        Ok(f) => f,
-        Err(e) => {
-            log_to(&log, &format!("nativeStart: {e}"));
-            let _ = xray.kill();
-            return ERR_TUN;
-        }
-    };
-    let run_fn: unsafe extern "C" fn() -> c_int = match unsafe { sym(&lib, b"hev_socks5_tunnel_run\0") } {
-        Ok(f) => f,
-        Err(e) => {
-            log_to(&log, &format!("nativeStart: {e}"));
-            let _ = xray.kill();
-            return ERR_TUN;
-        }
-    };
-    let stop: unsafe extern "C" fn() = match unsafe { sym(&lib, b"hev_socks5_tunnel_stop\0") } {
+    let main_fn: unsafe extern "C" fn(*const std::os::raw::c_char, c_int) -> c_int =
+        match unsafe { sym(&lib, b"hev_socks5_tunnel_main\0") } {
+            Ok(f) => f,
+            Err(e) => {
+                log_to(&log, &format!("nativeStart: {e}"));
+                let _ = xray.kill();
+                return ERR_TUN;
+            }
+        };
+    let quit: unsafe extern "C" fn() = match unsafe { sym(&lib, b"hev_socks5_tunnel_quit\0") } {
         Ok(f) => f,
         Err(e) => {
             log_to(&log, &format!("nativeStart: {e}"));
@@ -209,24 +202,35 @@ pub extern "system" fn Java_app_v2ng_rs_V2RayVpnService_nativeStart<'l>(
             Err(_) => no_stats,
         };
 
+    let hev_cfg = data_dir.join("hev.yaml");
+    let yaml = format!(
+        "tunnel:\n  mtu: {mtu}\nsocks5:\n  port: {socks_port}\n  address: '127.0.0.1'\n  udp: 'udp'\nmisc:\n  task-stack-size: 20480\n  log-level: warn\n"
+    );
+    if fs::write(&hev_cfg, yaml).is_err() {
+        log_to(&log, "nativeStart: 写 hev.yaml 失败");
+        let _ = xray.kill();
+        return ERR_TUN;
+    }
+    let cfg_c = match std::ffi::CString::new(hev_cfg.to_string_lossy().as_bytes()) {
+        Ok(c) => c,
+        Err(_) => return ERR_TUN,
+    };
+
     let log_path = log.clone();
     let thread = std::thread::spawn(move || {
-        let st = unsafe { init(fd) };
-        log_to(&log_path, &format!("hev init fd={fd} -> {st}"));
-        if st == 0 {
-            let rc = unsafe { run_fn() };
-            log_to(&log_path, &format!("hev run 退出 {rc}"));
-        }
+        log_to(&log_path, &format!("hev main fd={fd}"));
+        let rc = unsafe { main_fn(cfg_c.as_ptr(), fd) };
+        log_to(&log_path, &format!("hev 退出 rc={rc}"));
     });
 
-    guard.replace(Core { xray, hev: Hev { _lib: lib, stop, stats: stats_fn, thread: Some(thread) }, log });
+    guard.replace(Core { xray, hev: Hev { _lib: lib, quit, stats: stats_fn, thread: Some(thread) }, log });
     OK
 }
 
 unsafe extern "C" fn no_stats(_a: *mut usize, _b: *mut usize, _c: *mut usize, _d: *mut usize) {}
 
 fn shutdown(c: &mut Core, log: &Path) {
-    unsafe { (c.hev.stop)() };
+    unsafe { (c.hev.quit)() };
     if let Some(t) = c.hev.thread.take() {
         let _ = t.join();
     }

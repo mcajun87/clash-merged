@@ -62,21 +62,14 @@ jobs:
       - name: 安装 cargo-ndk
         run: cargo install cargo-ndk --locked
 
-      - name: 编译 hev-socks5-tunnel（NDK）
+      - name: 校验预编译 hev 隧道库
         run: |
           set -e
-          git clone --depth 1 --recursive https://github.com/heiher/hev-socks5-tunnel /tmp/hev
           for abi in arm64-v8a armeabi-v7a; do
-            cmake -S /tmp/hev -B /tmp/hev/b-$abi \
-              -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
-              -DANDROID_ABI=$abi -DANDROID_PLATFORM=android-24 \
-              -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON \
-              -DCMAKE_INSTALL_PREFIX=/tmp/hev/o-$abi
-            cmake --build /tmp/hev/b-$abi -j"$(nproc)"
-            cmake --install /tmp/hev/b-$abi
-            install -D -m0644 /tmp/hev/o-$abi/lib/libhev-socks5-tunnel.so \
-              v2ng-rs/android/app/src/main/jniLibs/$abi/libhev-socks5-tunnel.so
+            f="v2ng-rs/android/app/src/main/jniLibs/$abi/libhev-socks5-tunnel.so"
+            test -s "$f" || { echo "缺少 $f"; exit 1; }
           done
+          echo "hev 预编译库就绪"
 
       - name: 取 Xray 内核
         run: |
