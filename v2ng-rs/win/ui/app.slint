@@ -1,4 +1,4 @@
-import { Button, CheckBox, LineEdit, ListView, ScrollView } from "std-widgets.slint";
+import { Button, CheckBox, LineEdit, ListView, Palette, ScrollView } from "std-widgets.slint";
 
 export struct NodeRow {
     name: string,
@@ -10,25 +10,40 @@ export struct NodeRow {
 
 component NavItem inherits Rectangle {
     in property <string> label;
+    in property <image> icon;
     in property <bool> active;
     callback clicked();
     height: 40px;
     border-radius: 6px;
     background: active ? #2b3040 : transparent;
 
-    Text {
-        text: root.label;
-        color: root.active ? #e9ecf4 : #8b91a0;
-        font-size: 13px;
-        x: 16px;
-        vertical-alignment: center;
-        width: 100px;
-        height: 40px;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 8px;
+        Image {
+            source: root.icon;
+            width: 16px;
+            height: 16px;
+            colorize: root.active ? #7ea1ff : #7c8393;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.label;
+            color: root.active ? #e9ecf4 : #9aa0ad;
+            font-size: 13px;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
     }
 
     ta := TouchArea {
         clicked => { root.clicked(); }
     }
+}
+
+component Btn inherits Button {
+    height: 32px;
 }
 
 component Card inherits Rectangle {
@@ -38,6 +53,7 @@ component Card inherits Rectangle {
     VerticalLayout {
         padding: 14px;
         spacing: 10px;
+        alignment: start;
         Text {
             text: root.title;
             color: #8b91a0;
@@ -48,7 +64,8 @@ component Card inherits Rectangle {
 }
 
 export component MainWindow inherits Window {
-    title: "v2ng";
+    title: "v2ng-win";
+    init => { Palette.color-scheme = ColorScheme.dark; }
     width: 1080px;
     height: 700px;
     background: #17181c;
@@ -77,6 +94,7 @@ export component MainWindow inherits Window {
     callback toggle-sysproxy(bool);
     callback set-mode(int);
     callback open-dir();
+    callback reload-log();
     callback apply-settings(string, bool, bool);
 
     HorizontalLayout {
@@ -100,14 +118,25 @@ export component MainWindow inherits Window {
                     horizontal-alignment: center;
                 }
 
-                NavItem { label: "首页"; active: root.page == 0; clicked => { root.page = 0; } }
-                NavItem { label: "代理"; active: root.page == 1; clicked => { root.page = 1; } }
-                NavItem { label: "订阅"; active: root.page == 2; clicked => { root.page = 2; } }
-                NavItem { label: "连接"; active: root.page == 3; clicked => { root.page = 3; } }
-                NavItem { label: "规则"; active: root.page == 4; clicked => { root.page = 4; } }
-                NavItem { label: "日志"; active: root.page == 5; clicked => { root.page = 5; } }
-                NavItem { label: "测试"; active: root.page == 6; clicked => { root.page = 6; } }
-                NavItem { label: "设置"; active: root.page == 7; clicked => { root.page = 7; } }
+                NavItem { label: "首页"; icon: @image-url("icons/home.svg"); active: root.page == 0; clicked => { root.page = 0; } }
+                NavItem { label: "代理"; icon: @image-url("icons/globe.svg"); active: root.page == 1; clicked => { root.page = 1; } }
+                NavItem { label: "订阅"; icon: @image-url("icons/cloud.svg"); active: root.page == 2; clicked => { root.page = 2; } }
+                NavItem { label: "连接"; icon: @image-url("icons/link.svg"); active: root.page == 3; clicked => { root.page = 3; } }
+                NavItem { label: "规则"; icon: @image-url("icons/rules.svg"); active: root.page == 4; clicked => { root.page = 4; } }
+                NavItem { label: "日志"; icon: @image-url("icons/log.svg"); active: root.page == 5; clicked => { root.page = 5; } }
+                NavItem { label: "测试"; icon: @image-url("icons/speed.svg"); active: root.page == 6; clicked => { root.page = 6; } }
+                NavItem { label: "设置"; icon: @image-url("icons/gear.svg"); active: root.page == 7; clicked => { root.page = 7; } }
+
+                Rectangle { vertical-stretch: 1; background: transparent; }
+
+                Text {
+                    text: "v2ng-win 0.1.0";
+                    color: #5c6270;
+                    font-size: 11px;
+                    horizontal-alignment: center;
+                    height: 28px;
+                    vertical-alignment: center;
+                }
             }
         }
 
@@ -126,12 +155,13 @@ export component MainWindow inherits Window {
                         color: root.running ? #5ee08a : #8b91a0;
                         font-size: 13px;
                         vertical-alignment: center;
-                        width: 260px;
+                        horizontal-stretch: 1;
+                        overflow: elide;
                     }
-                    Rectangle { horizontal-stretch: 1; background: transparent; }
-                    Button {
+                    Btn {
                         text: root.running ? "断开" : "连接";
                         width: 92px;
+                        height: 32px;
                         clicked => { root.toggle-connect(!root.running); }
                     }
                 }
@@ -143,11 +173,11 @@ export component MainWindow inherits Window {
 
                         HorizontalLayout {
                             spacing: 12px;
-                            height: 168px;
+                            height: 210px;
 
                             Card {
                                 title: "当前代理";
-                                width: 448px;
+                                horizontal-stretch: 1;
                                 Text {
                                     text: root.active-name;
                                     color: #e9ecf4;
@@ -164,17 +194,17 @@ export component MainWindow inherits Window {
                                 }
                                 HorizontalLayout {
                                     spacing: 8px;
-                                    Button {
+                                    Btn {
                                         text: "规则";
                                         width: 76px;
                                         clicked => { root.set-mode(0); }
                                     }
-                                    Button {
+                                    Btn {
                                         text: "全局";
                                         width: 76px;
                                         clicked => { root.set-mode(1); }
                                     }
-                                    Button {
+                                    Btn {
                                         text: "直连";
                                         width: 76px;
                                         clicked => { root.set-mode(2); }
@@ -184,7 +214,7 @@ export component MainWindow inherits Window {
 
                             Card {
                                 title: "开关";
-                                width: 448px;
+                                horizontal-stretch: 1;
                                 CheckBox {
                                     text: "系统代理";
                                     checked: root.sysproxy;
@@ -198,7 +228,7 @@ export component MainWindow inherits Window {
                                     text: "开机自动连接（未接入）";
                                     checked: false;
                                 }
-                                Button {
+                                Btn {
                                     text: "打开配置目录";
                                     clicked => { root.open-dir(); }
                                 }
@@ -223,18 +253,18 @@ export component MainWindow inherits Window {
                     spacing: 10px;
                     HorizontalLayout {
                         spacing: 10px;
-                        height: 32px;
+                        height: 34px;
                         Text {
                             text: "节点 " + root.nodes.length;
                             color: #8b91a0;
                             font-size: 13px;
                             vertical-alignment: center;
-                            width: 120px;
+                            horizontal-stretch: 1;
                         }
-                        Rectangle { horizontal-stretch: 1; background: transparent; }
-                        Button {
+                        Btn {
                             text: "并发测速";
                             width: 110px;
+                            height: 32px;
                             clicked => { root.probe-all(); }
                         }
                     }
@@ -289,7 +319,6 @@ export component MainWindow inherits Window {
 
                         Card {
                             title: "远程订阅（v2rayN 原生 sub.txt，直接吃，不用转换）";
-                            height: 170px;
                             LineEdit {
                                 text <=> root.sub-url;
                                 placeholder-text: "https://raw.githubusercontent.com/.../sub.txt";
@@ -297,12 +326,12 @@ export component MainWindow inherits Window {
                             }
                             HorizontalLayout {
                                 spacing: 10px;
-                                Button {
+                                Btn {
                                     text: "下载并导入";
                                     width: 130px;
                                     clicked => { root.import-url(); }
                                 }
-                                Button {
+                                Btn {
                                     text: "更新当前订阅";
                                     width: 130px;
                                     clicked => { root.import-url(); }
@@ -317,7 +346,6 @@ export component MainWindow inherits Window {
 
                         Card {
                             title: "本地文件";
-                            height: 140px;
                             LineEdit {
                                 text <=> root.sub-path;
                                 placeholder-text: "D:\\sub.txt";
@@ -325,7 +353,7 @@ export component MainWindow inherits Window {
                             }
                             HorizontalLayout {
                                 spacing: 10px;
-                                Button {
+                                Btn {
                                     text: "从文件导入";
                                     width: 130px;
                                     clicked => { root.import-file(); }
@@ -387,13 +415,13 @@ export component MainWindow inherits Window {
                             font-size: 12px;
                             height: 24px;
                         }
-                        Card { height: 44px; title: "1  绕过局域网 IP  →  direct"; Text { text: "ip: 192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12, 127.0.0.1"; color: #6b6f7b; font-size: 11px; } }
-                        Card { height: 44px; title: "2  绕过局域网域名  →  direct"; Text { text: "domain: localhost, *.local"; color: #6b6f7b; font-size: 11px; } }
-                        Card { height: 44px; title: "3  中国 IP  →  direct"; Text { text: "geoip: cn"; color: #6b6f7b; font-size: 11px; } }
-                        Card { height: 44px; title: "4  中国域名  →  direct"; Text { text: "geosite: cn"; color: #6b6f7b; font-size: 11px; } }
-                        Card { height: 44px; title: "5  阻断 udp/443  →  block"; Text { text: "network: udp, port: 443"; color: #6b6f7b; font-size: 11px; } }
-                        Card { height: 44px; title: "6  DNS 查询  →  direct"; Text { text: "domain: dns.google, 223.5.5.5"; color: #6b6f7b; font-size: 11px; } }
-                        Card { height: 44px; title: "7  其余  →  proxy"; Text { text: "fallback"; color: #6b6f7b; font-size: 11px; } }
+                        Card { title: "1  绕过局域网 IP  →  direct"; Text { text: "ip: 192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12, 127.0.0.1"; color: #6b6f7b; font-size: 11px; } }
+                        Card { title: "2  绕过局域网域名  →  direct"; Text { text: "domain: localhost, *.local"; color: #6b6f7b; font-size: 11px; } }
+                        Card { title: "3  中国 IP  →  direct"; Text { text: "geoip: cn"; color: #6b6f7b; font-size: 11px; } }
+                        Card { title: "4  中国域名  →  direct"; Text { text: "geosite: cn"; color: #6b6f7b; font-size: 11px; } }
+                        Card { title: "5  阻断 udp/443  →  block"; Text { text: "network: udp, port: 443"; color: #6b6f7b; font-size: 11px; } }
+                        Card { title: "6  DNS 查询  →  direct"; Text { text: "domain: dns.google, 223.5.5.5"; color: #6b6f7b; font-size: 11px; } }
+                        Card { title: "7  其余  →  proxy"; Text { text: "fallback"; color: #6b6f7b; font-size: 11px; } }
                     }
                 }
 
@@ -402,7 +430,7 @@ export component MainWindow inherits Window {
                     spacing: 8px;
                     HorizontalLayout {
                         height: 30px;
-                        Button { text: "刷新"; width: 80px; clicked => { root.open-dir(); } }
+                        Btn { text: "刷新"; width: 80px; clicked => { root.reload-log(); } }
                         Rectangle { horizontal-stretch: 1; background: transparent; }
                     }
                     Rectangle {
@@ -434,7 +462,7 @@ export component MainWindow inherits Window {
                             vertical-alignment: center;
                             horizontal-stretch: 1;
                         }
-                        Button {
+                        Btn {
                             text: "开始测速";
                             width: 110px;
                             clicked => { root.probe-all(); }
@@ -464,7 +492,7 @@ export component MainWindow inherits Window {
 
                         Card {
                             title: "本地代理";
-                            height: 128px;
+                            height: 158px;
                             HorizontalLayout {
                                 spacing: 10px;
                                 Text { text: "SOCKS 端口"; color: #b9bfcc; font-size: 13px; vertical-alignment: center; width: 110px; }
@@ -485,15 +513,15 @@ export component MainWindow inherits Window {
 
                         Card {
                             title: "内核";
-                            height: 108px;
+                            height: 150px;
                             Text { text: "Xray 25.x（保留 allowInsecure，26.x 已移除该字段）"; color: #b9bfcc; font-size: 12px; }
                             Text { text: "xray.exe 放在配置目录，随包分发；日志写 core.log"; color: #6b6f7b; font-size: 11px; }
-                            Button { text: "打开配置目录"; clicked => { root.open-dir(); } }
+                            Btn { text: "打开配置目录"; clicked => { root.open-dir(); } }
                         }
 
                         HorizontalLayout {
                             spacing: 10px;
-                            Button {
+                            Btn {
                                 text: "保存设置";
                                 width: 130px;
                                 clicked => { root.apply-settings(root.port-text, root.allow-lan, root.allow-insecure); }

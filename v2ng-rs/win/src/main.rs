@@ -578,6 +578,18 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
+    // 刷新日志
+    {
+        let ui_w = ui.as_weak();
+        let rt2 = rt.clone();
+        ui.on_reload_log(move || {
+            let log = tail_log(&rt2.lock().unwrap().dir, 80);
+            if let Some(ui) = ui_w.upgrade() {
+                ui.set_log_text(log.into());
+            }
+        });
+    }
+
     // 保存设置
     {
         let ui_w = ui.as_weak();
