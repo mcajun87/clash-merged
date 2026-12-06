@@ -5,11 +5,19 @@ edition = "2021"
 
 [workspace]
 
+[lib]
+name = "v2ng_rs"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "v2ng-rs"
+path = "src/main.rs"
+
 [dependencies]
-slint = { version = "1.9" }
+slint = { version = "1.19", features = ["backend-android-activity-06"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 v2ctl = { path = "../crates/v2ctl" }
 
 [build-dependencies]
-slint-build = "1.9"
+slint-build = "1.19"

@@ -12,6 +12,7 @@
         tools:ignore="QueryAllPackagesPermission" />
 
     <application
+        android:name=".App"
         android:label="v2ng-rs"
         android:icon="@mipmap/ic_launcher"
         android:extractNativeLibs="true"

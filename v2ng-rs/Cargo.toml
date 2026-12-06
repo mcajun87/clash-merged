@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/v2ctl"]
+members = ["crates/v2ctl", "crates/v2core"]
 
 [profile.release]
 opt-level = "s"

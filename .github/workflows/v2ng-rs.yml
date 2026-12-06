@@ -5,6 +5,9 @@ on:
   push:
     branches: [v2ng-rs]
 
+env:
+  XRAY_TAG: v25.9.11
+
 jobs:
   engine:
     runs-on: ubuntu-22.04
@@ -33,3 +36,87 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo check
+
+  android:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: 定位 NDK
+        run: |
+          NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          test -d "$NDK" || NDK=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)
+          echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
+          echo "ndk=$NDK"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - name: 安装 cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: 编译 hev-socks5-tunnel（NDK）
+        run: |
+          set -e
+          git clone --depth 1 --recursive https://github.com/heiher/hev-socks5-tunnel /tmp/hev
+          for abi in arm64-v8a armeabi-v7a; do
+            cmake -S /tmp/hev -B /tmp/hev/b-$abi \
+              -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+              -DANDROID_ABI=$abi -DANDROID_PLATFORM=android-24 \
+              -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON \
+              -DCMAKE_INSTALL_PREFIX=/tmp/hev/o-$abi
+            cmake --build /tmp/hev/b-$abi -j"$(nproc)"
+            cmake --install /tmp/hev/b-$abi
+            install -D -m0644 /tmp/hev/o-$abi/lib/libhev-socks5-tunnel.so \
+              v2ng-rs/android/app/src/main/jniLibs/$abi/libhev-socks5-tunnel.so
+          done
+
+      - name: 取 Xray 内核
+        run: |
+          set -e
+          base="https://github.com/XTLS/Xray-core/releases/download/$XRAY_TAG"
+          mkdir -p /tmp/xray/a64 /tmp/xray/a32
+          curl -fsSL -o /tmp/xray/a64.zip "$base/Xray-android-arm64-v8a.zip"
+          curl -fsSL -o /tmp/xray/a32.zip "$base/Xray-linux-arm32-v7a.zip"
+          unzip -o -q /tmp/xray/a64.zip -d /tmp/xray/a64
+          unzip -o -q /tmp/xray/a32.zip -d /tmp/xray/a32
+          install -D -m0755 /tmp/xray/a64/xray v2ng-rs/android/app/src/main/jniLibs/arm64-v8a/libxray.so
+          install -D -m0755 /tmp/xray/a32/xray v2ng-rs/android/app/src/main/jniLibs/armeabi-v7a/libxray.so
+
+      - name: 编译 Rust（JNI 核心 + Slint UI）
+        working-directory: v2ng-rs
+        run: |
+          set -e
+          cargo ndk -t arm64-v8a -t armeabi-v7a -o android/app/src/main/jniLibs build --release -p v2core
+          cd app
+          cargo ndk -t arm64-v8a -t armeabi-v7a -o ../android/app/src/main/jniLibs build --release
+
+      - name: 落资源（订阅 + geo）
+        run: |
+          set -e
+          mkdir -p v2ng-rs/assets
+          curl -fsSL -o v2ng-rs/assets/sub.txt https://raw.githubusercontent.com/mcajun87/free-node-aggregator/main/sub/sub.txt
+          curl -fsSL -o v2ng-rs/assets/geoip.dat https://raw.githubusercontent.com/Loyalsoldier/v2ray-rules-dat/release/geoip.dat
+          curl -fsSL -o v2ng-rs/assets/geosite.dat https://raw.githubusercontent.com/Loyalsoldier/v2ray-rules-dat/release/geosite.dat
+          ls -l v2ng-rs/assets
+
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: "8.7"
+
+      - name: 打包 APK
+        working-directory: v2ng-rs/android
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v2ng-rs-apk
+          path: v2ng-rs/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

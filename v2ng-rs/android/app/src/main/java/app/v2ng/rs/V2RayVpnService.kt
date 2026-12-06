@@ -31,11 +31,14 @@ class V2RayVpnService : VpnService() {
             System.loadLibrary("v2core")
         }
 
-        /** Rust 侧：tun fd 就绪，开始转发 */
-        @JvmStatic external fun nativeStart(fd: Int, iface: String, mtu: Int, socksPort: Int, useHevTun: Boolean)
-        /** Rust 侧：停止内核与转发 */
+        @JvmStatic external fun nativeVersion(): String
+        /** Rust 侧：tun fd + 节点序号，自行生成配置、拉 Xray、起 hev 隧道 */
+        @JvmStatic external fun nativeStart(
+            fd: Int, index: Int, dataDir: String, xrayPath: String, hevPath: String,
+            socksPort: Int, mtu: Int
+        ): Int
         @JvmStatic external fun nativeStop()
-        /** Rust 侧：读取当前上下行字节数（通知栏速度用） */
+        /** [上行字节, 下行字节] */
         @JvmStatic external fun nativeTraffic(): LongArray
     }
 
@@ -85,10 +88,24 @@ class V2RayVpnService : VpnService() {
             stopSelf()
             return
         }
+        val nativeDir = applicationInfo.nativeLibraryDir
+        val code = nativeStart(
+            tun!!.fd,
+            cfg.selected,
+            filesDir.absolutePath,
+            File(nativeDir, "libxray.so").absolutePath,
+            File(nativeDir, "libhev-socks5-tunnel.so").absolutePath,
+            cfg.localPort,
+            cfg.mtu
+        )
+        if (code != 0) {
+            Log.e(TAG, "nativeStart 失败 code=$code，见 filesDir/core.log")
+            stopVpn()
+            return
+        }
         running = true
-        nativeStart(tun!!.fd, cfg.ifaceAddr, cfg.mtu, cfg.localPort, cfg.newTun)
         startForeground(1, buildNotification("已连接", "0 B/s ↑  0 B/s ↓"))
-        Log.i(TAG, "vpn up, fd=${tun!!.fd}")
+        Log.i(TAG, "vpn up, fd=${tun!!.fd}, core=${nativeVersion()}")
     }
 
     private fun stopVpn() {
@@ -151,6 +168,7 @@ class V2RayVpnService : VpnService() {
         val allowLan: Boolean = json.optBoolean("allow_lan", false)
         val newTun: Boolean = json.optBoolean("new_tun", false)
         val localPort: Int = json.optInt("local_port", 10808)
+        val selected: Int = json.optInt("selected_index", 0)
         val bypassPackages: List<String> =
             runCatching {
                 val f = File(ctx.filesDir, "bypass_packages.txt")
