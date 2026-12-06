@@ -55,9 +55,28 @@ jobs:
           echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
           echo "ndk=$NDK"
 
+      - name: 定位 SDK 平台与 d8
+        run: |
+          set -e
+          JAR=$(ls -d "$ANDROID_HOME"/platforms/android-*/android.jar | sort -V | tail -1)
+          D8=$(ls -d "$ANDROID_HOME"/build-tools/*/lib/d8.jar | sort -V | tail -1)
+          test -s "$JAR"
+          test -s "$D8"
+          echo "ANDROID_JAR=$JAR" >> "$GITHUB_ENV"
+          echo "ANDROID_D8_JAR=$D8" >> "$GITHUB_ENV"
+          echo "jar=$JAR"
+          echo "d8=$D8"
+
+      - name: 准备 skia 构建依赖
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build python3
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: v2ng-rs -> target
 
       - name: 安装 cargo-ndk
         run: cargo install cargo-ndk --locked
