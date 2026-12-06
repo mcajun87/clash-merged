@@ -93,7 +93,16 @@ jobs:
           add-to-path: true
           link-to-sdk: true
       - uses: actions-rust-lang/setup-rust-toolchain@v1
-
+      - name: Ensure bindgen libclang
+        run: |
+          apt-get update -qq && apt-get install -y -qq libclang-dev llvm >/dev/null
+          for ndk in "$ANDROID_HOME"/ndk/*; do
+            for dir in lib lib64; do
+              target="$ndk/toolchains/llvm/prebuilt/linux-x86_64/$dir"
+              mkdir -p "$target"
+              cp -an /usr/lib/llvm-*/lib/libclang.so* "$target"/ 2>/dev/null || true
+            done
+          done
       - name: Pub get
         working-directory: android
         run: flutter pub get
