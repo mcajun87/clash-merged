@@ -12,7 +12,7 @@ SetCompressor /SOLID lzma
 !define APP_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\v2ng-win"
 
 Name "${APP_NAME} ${APP_VER}"
-OutFile "v2ng-win-${APP_VER}-setup.exe"
+OutFile "v2ng-win_${APP_VER}_x64-setup.exe"
 InstallDir "$PROGRAMFILES64\${APP_NAME}"
 InstallDirRegKey HKLM "Software\${APP_NAME}" "InstallDir"
 RequestExecutionLevel admin
