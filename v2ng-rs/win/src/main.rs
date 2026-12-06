@@ -1,3 +1,5 @@
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::collections::HashMap;
 use std::fs::File;
@@ -11,6 +13,20 @@ slint::include_modules!();
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// Windows 上所有子进程都不给控制台，否则装完点开先闪一个 cmd 黑框
+#[cfg(windows)]
+#[allow(dead_code)]
+fn quiet(c: &mut Command) -> &mut Command {
+    use std::os::windows::process::CommandExt;
+    c.creation_flags(CREATE_NO_WINDOW)
+}
+
+#[cfg(not(windows))]
+#[allow(dead_code)]
+fn quiet(c: &mut Command) -> &mut Command {
+    c
+}
 
 struct Rt {
     dir: PathBuf,
@@ -390,7 +406,7 @@ fn probe_site(url: &str, port: u16) -> (i32, String) {
 }
 
 fn reg_query_autostart() -> bool {
-    let out = Command::new("reg")
+    let out = quiet(Command::new("reg"))
         .args([
             "query",
             "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
@@ -883,7 +899,7 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.on_toggle_autostart(move |on| {
             let exe = std::env::current_exe().unwrap_or_default();
             let r = if on {
-                Command::new("reg")
+                quiet(Command::new("reg"))
                     .args([
                         "add",
                         "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
@@ -897,7 +913,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     ])
                     .output()
             } else {
-                Command::new("reg")
+                quiet(Command::new("reg"))
                     .args([
                         "delete",
                         "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
